@@ -28,6 +28,13 @@ table{border-collapse:collapse;width:100%}
 th,td{border:1px solid #2d5a43;padding:6px 8px;text-align:left;vertical-align:top}
 th{background:#0c1f15;position:sticky;top:0}
 td.c{cursor:pointer;min-width:130px}
+td.c.good{box-shadow:inset 5px 0 0 #3ddc84}td.c.bad{box-shadow:inset 5px 0 0 #ff6b5b}
+.mk{display:block;font-size:.8em;font-weight:800;margin-top:3px;opacity:.85}
+.mk.ok{color:#9cffc4}.mk.no{color:#ffb4aa}
+tr.songstart td{border-top:3px solid var(--acc)}
+.legend{margin:8px 0;display:flex;gap:8px;flex-wrap:wrap}
+.lg{padding:4px 12px;border-radius:20px;font-size:.85em;font-weight:700}
+.lg.good{background:#1f6b45}.lg.bad{background:#7a2a22}.lg.none{background:#333;color:#ccc}
 td.good{background:#1f6b45}td.bad{background:#7a2a22}td.none{background:#333;color:#aaa}
 .key{font-size:.8em;color:var(--acc)}
 .pill{display:inline-block;background:#2d5a43;border-radius:20px;padding:4px 12px;margin:3px;cursor:default}
@@ -108,6 +115,7 @@ tr.first td{animation:blinkbg 1.2s ease-in-out 1.5s infinite}
 .note{font-size:16px;fill:#e0b84c;opacity:0;animation:noteup 3s ease-out infinite;animation-delay:var(--d)}
 .flk{fill:#f5f1e6;opacity:.8;animation:snowfall 5s linear infinite;animation-delay:var(--d)}
 .sm{transform-box:fill-box;transform-origin:center bottom;animation:pop .6s ease-out both;animation-delay:var(--d)}
+.noanim tr.anim,.noanim tr.first td{animation:none}
 /* Demo-Launcher */
 .dgrid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
 .dgrid iframe,.dhost iframe{width:100%;border:2px solid var(--acc);border-radius:10px;background:var(--bg)}
@@ -122,6 +130,7 @@ td.mid{background:#6b5c14}
 </head>
 <body>
 <div id="app">Lade …</div>
+<div id="ver" style="text-align:center;font-size:12px;opacity:.45;padding:18px 0 10px"></div>
 
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
@@ -129,16 +138,15 @@ td.mid{background:#6b5c14}
 <script>
 /* ============ HIER DEINE FIREBASE-DATEN EINTRAGEN (siehe Anleitung) ============ */
 const firebaseConfig = {
-  apiKey: "AIzaSyA9983Cjjjc-pPJzs5r1tFb44ZBR_FlapU",
-  authDomain: "weihnachtspubquiz-e64e7.firebaseapp.com",
-  databaseURL: "https://weihnachtspubquiz-e64e7-default-rtdb.europe-west1.firebasedatabase.app",
-  projectId: "weihnachtspubquiz-e64e7",
-  storageBucket: "weihnachtspubquiz-e64e7.firebasestorage.app",
-  messagingSenderId: "327367286543",
-  appId: "1:327367286543:web:4849577a7941729508287a"
+  apiKey: "DEIN_API_KEY",
+  authDomain: "DEIN_PROJEKT.firebaseapp.com",
+  databaseURL: "https://DEIN_PROJEKT-default-rtdb.europe-west1.firebasedatabase.app",
+  projectId: "DEIN_PROJEKT",
+  appId: "DEINE_APP_ID"
 };
 /* =============================================================================== */
 
+const APP_VERSION = 'Version 15 · Farbcode in der Liederunden-Auswertung';
 const SRC = '<!DOCTYPE html>' + document.documentElement.outerHTML; // für den Demo-Launcher
 const ROUNDS = [
   {t:'Fragerunde 1', type:'q', label:'Frage'},
@@ -580,15 +588,17 @@ function renderHost(){
   } else if(s.phase==='eval'){
     const r=s.round, keys=getKeys()[r]||{}, F=fields(r);
     h += `<h2>Auswertung: ${ROUNDS[r-1].t}</h2><small>Ampel: 🔴 0 · 🟡 1 · 🟢 2 Punkte (Fragen/Bilder). Liederunde: Zelle anklicken = 1 Punkt für Interpret bzw. Titel. Vorschläge kommen aus den Musterlösungen.</small>
+      ${ROUNDS[r-1].type==='s' ? `<div class="legend"><span class="lg good">✓ bewertet: 1 Punkt</span><span class="lg bad">✗ bewertet: 0 Punkte</span><span class="lg none">keine Antwort</span></div>` : ''}
       <div id="tw" style="overflow-x:auto"><table><tr><th>#</th><th>Lösung</th>${ids.map(i=>`<th>${esc(T[i].name)}</th>`).join('')}</tr>`;
     F.forEach(f=>{
-      h += `<tr><td>${esc(f.label)}</td><td class="key">${esc(keys[f.k]||'–')}</td>`;
+      h += `<tr class="${ROUNDS[r-1].type==='s' && f.k.endsWith('a') ? 'songstart' : ''}"><td>${esc(f.label)}</td><td class="key">${esc(keys[f.k]||'–')}</td>`;
       ids.forEach(i=>{
         const ans = D.answers&&D.answers[r]&&D.answers[r][i]&&D.answers[r][i][f.k];
         const p = D.scores&&D.scores[r]&&D.scores[r][i]&&D.scores[r][i][f.k];
         if(ROUNDS[r-1].type==='s'){
           const cls = !ans ? 'none' : (p>0?'good':'bad');
-          h += `<td class="c ${cls}" onclick="hTogglePts(${r},'${i}','${f.k}',${f.pts})">${esc(ans||'—')}</td>`;
+          const mark = p>0 ? '<span class="mk ok">✓ +'+p+' Punkt</span>' : (!ans ? '<span class="mk">keine Antwort</span>' : '<span class="mk no">✗ 0 Punkte</span>');
+          h += `<td class="c ${cls}" onclick="hTogglePts(${r},'${i}','${f.k}',${f.pts})"><div>${esc(ans||'—')}</div>${mark}</td>`;
         } else {
           const pv = +p||0;
           const cls = pv===2 ? 'good' : pv===1 ? 'mid' : (!ans ? 'none' : 'bad');
@@ -621,6 +631,11 @@ function renderHost(){
       ${s.bonusShared ? `<div class="card center"><h2>🎅 ${esc((T[D.bonus]||{}).name||'')}</h2></div><button onclick="hFinal()">🏁 Quiz beenden & Finale</button>`
         : `<button class="sec" onclick="hBackToEval()">↩ Zurück zur Auswertung</button>
       <button onclick="hShareBonus()" ${D.bonus?'':'disabled'}>📢 Entscheidung mit Gruppen teilen</button>`}`;
+    if(D.bonus){
+      h += `<h2>📋 Gesamtübersicht (nur für dich)</h2>
+        <div class="demo">🔒 Diese Liste siehst nur du – sie wird nicht mit den Gruppen geteilt. Sie zeigt alle Rundenpunkte inkl. Liederunde (R4) und Bonus, bevor du das Finale startest.</div>
+        <div class="card noanim" style="overflow-x:auto">${rankTable(4,null,true)}</div>`;
+    }
   } else {
     h += finalHtml(null);
     h += s.reveal<3 ? `<div class="center"><button onclick="hReveal()">${['Platz 3 enthüllen','Platz 2 enthüllen','Platz 1 enthüllen'][s.reveal]}</button></div>` : '';
@@ -670,6 +685,7 @@ window.showView = function(v){
   document.getElementById('b1').className = v==='groups' ? '' : 'sec';
 };
 
+document.getElementById('ver').textContent = APP_VERSION;
 /* ---------- Render-Loop ---------- */
 function render(){
   if(!D) D = {};
